@@ -1,10 +1,8 @@
 name: CD Dev
 
+# 수동 실행 전용 (Actions 탭 > Run workflow). develop 또는 main을 선택한다.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [develop, main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-dev
@@ -18,24 +16,39 @@ permissions:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success'
     env:
       DOCKERHUB_USERNAME: "${{ secrets.DOCKERHUB_USERNAME }}"
       DOCKERHUB_PASSWORD: "${{ secrets.DOCKERHUB_PASSWORD }}"
       DOCKER_IMAGE_NAME: "${{ secrets.DOCKER_IMAGE_NAME }}"
 
     steps:
+      # 이 커밋의 성공한 CI 실행을 찾아 그 JAR를 배포한다.
+      - name: Find successful CI run
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          RUN_ID=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" \
+            --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""')
+          if [ -z "$RUN_ID" ]; then
+            echo "::error::$GITHUB_SHA 커밋의 성공한 CI 실행이 없습니다."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
 
+      # JAR 보관 기간은 3일. 만료됐으면 해당 CI를 다시 실행한 뒤 배포한다.
       - name: Download JAR artifact from CI
         uses: actions/download-artifact@v4
         with:
           name: app-jar
           path: build/libs
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.ci.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
@@ -55,7 +68,7 @@ jobs:
           push: true
           tags: |
             ${{ env.DOCKERHUB_USERNAME }}/${{ env.DOCKER_IMAGE_NAME }}:develop
-            ${{ env.DOCKERHUB_USERNAME }}/${{ env.DOCKER_IMAGE_NAME }}:develop-${{ github.event.workflow_run.head_sha }}
+            ${{ env.DOCKERHUB_USERNAME }}/${{ env.DOCKER_IMAGE_NAME }}:develop-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -185,7 +198,7 @@ jobs:
 
       - name: Deploy via SSM
         run: |
-          DOCKER_IMAGE="$DOCKERHUB_USERNAME/$DOCKER_IMAGE_NAME:develop-${{ github.event.workflow_run.head_sha }}"
+          DOCKER_IMAGE="$DOCKERHUB_USERNAME/$DOCKER_IMAGE_NAME:develop-${{ github.sha }}"
 
           COMMAND_ID=$(aws ssm send-command \
             --instance-ids "$DEV_EC2_INSTANCE_ID" \
