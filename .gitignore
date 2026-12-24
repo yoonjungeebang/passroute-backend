@@ -46,4 +46,11 @@ out/
 src/main/resources/application-local.yml
 
 /docs/
-.claude/
+
+# Claude Code 개인 설정 (공유용 .claude/는 커밋한다)
+CLAUDE.local.md
+.claude/*
+!.claude/CLAUDE.md
+!.claude/settings.json
+!.claude/hooks/
+!.claude/agents/
