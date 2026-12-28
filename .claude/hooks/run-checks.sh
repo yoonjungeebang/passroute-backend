@@ -1,9 +1,9 @@
 #!/bin/bash
-# Stop 훅: 커밋하지 않은 코드 변경이 있으면 검사를 돌리고, 실패하면 한 번 되돌려 보낸다. (jq 필요)
+# Stop 훅: 커밋하지 않은 코드 변경이 있으면 검사를 돌리고, 실패하면 한 번 되돌려 보낸다.
 input=$(cat)
 cd "$CLAUDE_PROJECT_DIR" || exit 0
 # 이미 한 번 되돌려 보냈다면 종료를 허용한다.
-[ "$(jq -r '.stop_hook_active' <<<"$input")" = "true" ] && exit 0
+grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' <<<"$input" && exit 0
 
 paths=('*.java' '*.gradle' src/main/resources src/test/resources)
 [ -z "$(git status --porcelain -uall -- "${paths[@]}")" ] && exit 0
@@ -16,8 +16,6 @@ state=$({
   git ls-files -oz --exclude-standard -- "${paths[@]}" | while IFS= read -r -d '' f; do echo "$f"; git hash-object -- "$f"; done
 } | git hash-object --stdin)
 [ "$(cat "$stamp" 2>/dev/null)" = "$state" ] && exit 0
-
-skip() { jq -n --arg m "$1" '{systemMessage: $m}'; exit 0; }
 
 run_checks() { ./gradlew -q checkstyleMain checkstyleTest test; }
 
