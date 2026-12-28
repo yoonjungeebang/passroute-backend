@@ -42,6 +42,7 @@ public enum ErrorCode {
 
   // Document
   DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "D001", "문서를 찾을 수 없습니다."),
+  DOCUMENT_DELETE_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "D002", "문서를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요."),
 
   // Interview
   SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "I001", "면접 세션을 찾을 수 없습니다."),

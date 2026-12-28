@@ -30,6 +30,10 @@ public class FollowUpRequest {
   @JsonProperty("user_id")
   private final Long userId;
 
+  @Schema(description = "꼬리질문이 참고할 문서 ID 목록", example = "[1, 2]")
+  @JsonProperty("document_ids")
+  private final List<Long> documentIds;
+
   @Schema(description = "면접관 페르소나 (원질문과 같은 TTS 유지용)", example = "HR_MANAGER")
   @JsonProperty("persona")
   private final String persona;

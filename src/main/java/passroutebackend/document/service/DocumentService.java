@@ -1,6 +1,7 @@
 package passroutebackend.document.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,7 @@ import passroutebackend.document.entity.Document;
 import passroutebackend.document.entity.Document.DocumentType;
 import passroutebackend.document.entity.Document.EmbedStatus;
 import passroutebackend.document.repository.DocumentRepository;
+import passroutebackend.global.client.AiServerClient;
 import passroutebackend.global.exception.CustomException;
 import passroutebackend.global.exception.ErrorCode;
 import passroutebackend.user.entity.User;
@@ -29,6 +31,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DocumentService {
@@ -38,6 +41,8 @@ public class DocumentService {
     private final S3Presigner s3Presigner;
     private final S3Client s3Client;
     private final DocumentExtractionService documentExtractionService;
+    private final DocumentTransactionService documentTransactionService;
+    private final AiServerClient aiServerClient;
 
     @Value("${cloud.aws.s3.bucket}")
     private String bucket;
@@ -129,10 +134,20 @@ public class DocumentService {
     }
 
     // 5. 파일 삭제
-    @Transactional
+    // AI 서버와 S3를 부르는 동안 DB 커넥션을 잡지 않도록 트랜잭션은 마지막 단계에서만 연다.
+    // 삭제 표시 전에 실패하면 문서가 목록에 남고, 앞 단계는 여러 번 실행해도 되므로 다시 시도할 수 있다.
     public void deleteDocument(Long userId, Long documentId) {
         Document document = documentRepository.findById(documentId)
                 .orElseThrow(() -> CustomException.of(ErrorCode.DOCUMENT_NOT_FOUND));
+
+        String ownerId = document.getUser().getId().toString();
+        try {
+            aiServerClient.deleteDocument(ownerId, documentId);
+        } catch (CustomException e) {
+            log.error("AI 서버 조각 삭제 실패, 문서를 삭제하지 않음 userId={}, documentId={}",
+                    ownerId, documentId, e);
+            throw e;
+        }
 
         // S3에서도 삭제
         s3Client.deleteObject(DeleteObjectRequest.builder()
@@ -140,8 +155,9 @@ public class DocumentService {
                 .key(extractS3Key(document.getS3Url()))
                 .build());
 
-        // DB soft delete
-        document.delete();
+        documentTransactionService.deleteDocument(documentId);
+        // 추출은 삭제 표시를 보고 조각을 치우므로, 표시하기 전에 저장한 조각은 여기서 지운다
+        aiServerClient.deleteLeftoverChunks(ownerId, documentId);
     }
 
     private String extractS3Key(String s3Url) {

@@ -61,16 +61,41 @@ public class AiServerClient {
     this.debateAiServerRestClient = debateAiServerRestClient;
   }
 
-  public void storeDocument(String userId, String text, String docType) {
+  public void storeDocument(String userId, Long documentId, String text, String docType) {
     try {
       aiServerRestClient.post()
           .uri("/resume/documents/store")
           .contentType(MediaType.APPLICATION_JSON)
-          .body(new DocumentStoreRequest(userId, text, docType))
+          .body(new DocumentStoreRequest(userId, documentId, text, docType))
           .retrieve()
           .toBodilessEntity();
     } catch (Exception e) {
-      log.warn("ChromaDB 문서 저장 실패 userId={}, docType={}: {}", userId, docType, e.getMessage());
+      log.warn("AI 서버 문서 저장 실패 userId={}, documentId={}, docType={}: {}",
+          userId, documentId, docType, e.getMessage());
+    }
+  }
+
+  // 조각이 남았는데 삭제된 것으로 보이지 않도록 실패를 호출한 쪽에 알린다.
+  // 실패의 의미가 호출한 상황마다 달라 로그도 호출한 쪽에서 남긴다.
+  public void deleteDocument(String userId, Long documentId) {
+    try {
+      aiServerRestClient.delete()
+          .uri("/resume/documents/{documentId}?user_id={userId}", documentId, userId)
+          .retrieve()
+          .toBodilessEntity();
+    } catch (Exception e) {
+      throw CustomException.of(ErrorCode.DOCUMENT_DELETE_FAILED, e);
+    }
+  }
+
+  // 문서를 삭제한 뒤 추출이 늦게 저장했을 수 있는 조각을 지운다.
+  // 문서가 목록에서 사라져 사용자가 다시 시도할 수 없으므로, 실패는 확인할 수 있게 로그로 남긴다.
+  public void deleteLeftoverChunks(String userId, Long documentId) {
+    try {
+      deleteDocument(userId, documentId);
+    } catch (CustomException e) {
+      log.error("문서 삭제는 완료, AI 서버에 조각이 남았을 수 있음 userId={}, documentId={}",
+          userId, documentId, e);
     }
   }
 

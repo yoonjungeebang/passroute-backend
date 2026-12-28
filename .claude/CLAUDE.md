@@ -11,7 +11,7 @@ Java 21, Spring Boot 백엔드.
 - 도메인별 패키지(`auth`, `interview`, `debate` 등) 안에서 `controller`, `service`, `repository`, `entity`, `dto`로 나눈다. 여러 도메인이 쓰는 코드는 `global`에 둔다.
 - 컨트롤러는 `ApiResponse`로 감싼 DTO를 반환한다. 엔티티를 직접 반환하면 응답 스펙이 DB 구조에 묶인다. SSE는 예외로 `SseEmitter`를 반환한다.
 - 비즈니스 예외는 `CustomException`과 `ErrorCode`로 던진다. `GlobalExceptionHandler`가 응답으로 바꾼다.
-- AI 서버 호출은 `AiServerClient`를 쓰고, 트랜잭션 밖에서 한다. 응답이 늦으면 DB 커넥션을 오래 점유하기 때문이다. `DocumentExtractionService`는 아직 이 규칙을 지키지 않으므로 따라 쓰지 않는다.
+- AI 서버 호출은 `AiServerClient`를 쓰고, 트랜잭션 밖에서 한다. 응답이 늦으면 DB 커넥션을 오래 점유하기 때문이다.
 - 비동기 작업에서 쓸 지연 로딩 데이터는 트랜잭션 안에서 단순 데이터로 바꿔 넘긴다.
 
 ## 완료 기준
