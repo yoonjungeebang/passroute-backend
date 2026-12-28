@@ -11,6 +11,9 @@ public class DocumentStoreRequest {
   @JsonProperty("user_id")
   private final String userId;
 
+  @JsonProperty("document_id")
+  private final Long documentId;
+
   @JsonProperty("text")
   private final String text;
 

@@ -3,6 +3,9 @@ package passroutebackend.interview.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import passroutebackend.document.entity.Document;
+import passroutebackend.document.entity.Document.DocumentType;
+import passroutebackend.document.repository.DocumentRepository;
 import passroutebackend.global.exception.CustomException;
 import passroutebackend.global.exception.ErrorCode;
 import passroutebackend.interview.dto.request.AnswerSubmitRequest;
@@ -19,8 +22,10 @@ import passroutebackend.interview.repository.InterviewQuestionRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -37,6 +42,7 @@ public class FollowUpTransactionService {
 
   private final InterviewQuestionRepository questionRepository;
   private final InterviewAnswerRepository answerRepository;
+  private final DocumentRepository documentRepository;
 
   public FollowUpRequest saveAnswerAndBuildRequest(AnswerSubmitRequest request) {
     InterviewQuestion question = questionRepository.findById(request.getQuestionId())
@@ -85,6 +91,7 @@ public class FollowUpTransactionService {
         room.getDifficulty().getValue(),
         conversation,
         room.getUserId(),
+        findDocumentIds(room),
         room.getAiInterviewer()
     );
   }
@@ -124,6 +131,24 @@ public class FollowUpTransactionService {
         .csTopic(csTopic)
         .build();
     return questionRepository.save(followUpQuestion);
+  }
+
+  /** 면접에서 고른 문서를 쓰고, 고르지 않은 종류는 첫 질문을 만들 때처럼 대표 문서를 쓴다. */
+  private List<Long> findDocumentIds(InterviewRoom room) {
+    return Stream.of(
+            selectedOrRepresentative(room.getResumeId(), room.getUserId(), DocumentType.RESUME),
+            selectedOrRepresentative(room.getPortfolioId(), room.getUserId(), DocumentType.PORTFOLIO))
+        .flatMap(Optional::stream)
+        .toList();
+  }
+
+  private Optional<Long> selectedOrRepresentative(Long documentId, Long userId, DocumentType type) {
+    if (documentId != null) {
+      return Optional.of(documentId);
+    }
+    return documentRepository
+        .findByUserIdAndTypeAndIsRepresentativeTrueAndDeletedAtIsNull(userId, type)
+        .map(Document::getId);
   }
 
   private String findOriginalQuestionText(List<InterviewQuestion> questions) {
