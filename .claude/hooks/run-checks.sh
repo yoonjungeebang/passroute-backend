@@ -5,7 +5,7 @@ cd "$CLAUDE_PROJECT_DIR" || exit 0
 # 이미 한 번 되돌려 보냈다면 종료를 허용한다.
 grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' <<<"$input" && exit 0
 
-paths=('*.java' '*.gradle' src/main/resources src/test/resources)
+paths=('*.java' '*.gradle' gradle config/checkstyle src/main/resources src/test/resources)
 [ -z "$(git status --porcelain -uall -- "${paths[@]}")" ] && exit 0
 
 # 마지막으로 통과한 변경과 내용이 같으면 다시 돌리지 않는다.
@@ -17,6 +17,9 @@ state=$({
 } | git hash-object --stdin)
 [ "$(cat "$stamp" 2>/dev/null)" = "$state" ] && exit 0
 
+skip() { printf '{"systemMessage": "%s"}\n' "$1"; exit 0; }
+
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -version >/dev/null 2>&1 || skip "Java가 없어 자동 검사를 건너뛰었습니다. JDK 21을 설치하세요."
 run_checks() { ./gradlew -q checkstyleMain checkstyleTest test; }
 
 if ! output=$(run_checks 2>&1); then
